@@ -1,0 +1,69 @@
+# 🔴 Fluxer — CRM de vendas com IA
+
+CRM profissional para empresas que vendem pelo **WhatsApp**, com o coração no lugar certo: **agentes de IA de venda treináveis por produto**.
+
+A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA vendedora no centro: cada produto tem seu agente, com prompt estruturado, versionamento, simulador de conversa e painel de conversão mostrando onde as conversas morrem.
+
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
+![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-15%20passando-brightgreen?style=flat)
+
+## O que tem
+
+- **Dashboard** — receita, conversas do dia, conversão da IA, leads quentes, gráfico conversas × vendas, alertas da operação e ranking de agentes.
+- **Funil de vendas visual** — kanban arrastável com etapas, score de intenção e selo de "funil vivo" nos negócios que a IA moveu conforme a conversa.
+- **Caixa de entrada unificada** — WhatsApp, Instagram e e-mail na mesma caixa, com transferência IA ↔ humano sem perder o histórico e a IA respondendo com os fatos do produto.
+- **Estúdio de Agentes** — uma IA por produto, prompt estruturado em 8 partes (papel, objetivo, fatos, regras, fluxo, exemplos, formato e passagem para humano), histórico de versões para teste A/B e simulador de conversa para testar antes de publicar.
+- **Contatos e produtos** — leads com canal, tags e score; catálogo com preço, parcelamento, cupom, frete e garantia (os fatos que a IA pode afirmar).
+- **Automações** — regras gatilho → ação (lead quente sem resposta, pagamento aprovado, recuperar carrinho...), com ligar/desligar.
+- **Painel de conversão da IA** — funil da conversa (abertura → necessidade → oferta → objeção → fechamento), ranking de agentes e custo por venda em mensagens da API oficial.
+- **Multi-empresa e permissões** — várias empresas no mesmo sistema, usuários com papéis (dono, gerente, vendedor, atendente) e permissão por módulo, com isolamento total entre empresas.
+- **Integrações** — telas de configuração para WhatsApp API oficial, Instagram, e-mail, Pix, webhooks, Zapier/Make, checkout e chave de API pública.
+- **Planos por nicho** — Essencial R$ 149, Profissional R$ 349 e Escala R$ 799/mês: preço por plano em real, sem cobrança por usuário em dólar.
+- **Relatórios** — exportação CSV de conversas, vendas e receita por dia.
+
+O sistema abre com uma **demonstração fictícia** (duas empresas: beleza e infoprodutos) para apresentar a operação funcionando. O botão **"Começar do zero"** apaga a demonstração e cria a sua empresa.
+
+## Como rodar
+
+Requer Node.js 18 ou superior.
+
+```bash
+npm install
+npm start
+```
+
+Abra http://localhost:3000 no navegador.
+
+Para recriar os dados de demonstração:
+
+```bash
+npm run seed
+```
+
+Para rodar os testes automatizados (15 testes da API):
+
+```bash
+npm test
+```
+
+## Arquitetura
+
+- **`server.js`** — API REST em Node.js + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
+- **`seed.js`** — gera a demonstração fictícia e a estrutura vazia do banco.
+- **`public/`** — painel web em página única (HTML, CSS e JavaScript puro), tema vermelho e preto, responsivo: menu lateral no computador e navegação inferior no celular.
+- **`data.json`** — persistência em arquivo JSON, criada na primeira execução.
+- **`server.test.js`** — testes com o test runner do próprio Node (`node:test`), subindo o servidor numa porta de teste com dados temporários.
+
+A resposta da IA nesta versão é gerada por **regras usando os fatos cadastrados no produto** (preço, parcelamento, cupom, frete, garantia) — o mesmo princípio do prompt bem feito: a IA só afirma o que está no cadastro. Em produção, esse ponto é onde entra a chamada ao modelo de IA, com o prompt treinado no Estúdio de Agentes.
+
+## Limites honestos desta versão
+
+- As telas de **integrações são de configuração**: conectar de verdade no WhatsApp API oficial, Instagram e pagamentos exige as credenciais da empresa em cada serviço.
+- A **resposta da IA é uma simulação por regras**, não um modelo de linguagem — ela demonstra o fluxo (intenção, fase da conversa, score) sem custo de API.
+- A persistência em **arquivo JSON** é ideal para demonstração e operação pequena; em escala, o caminho é migrar para um banco de dados.
+- Autenticação de usuários é simplificada (papéis e permissões por módulo já funcionam na API; login com senha é o próximo passo).
+
+---
+
+Feito por **Willian Muller** ([@WillMuller](https://github.com/WillMuller)) — desenvolvedor FullStack, IAs de vendas e automação. Palhoça, SC.
