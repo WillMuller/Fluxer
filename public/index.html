@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fluxer — CRM de vendas com IA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="logo"><span class="logo-mark">F</span>
+        <div><strong>Fluxer</strong><small>CRM DE VENDAS COM IA</small></div>
+      </div>
+      <nav id="menu"></nav>
+      <div class="sidebar-foot">Fluxer · vendas no automático</div>
+    </aside>
+    <main>
+      <header id="topbar">
+        <div class="topbar-left">
+          <select id="company-select" aria-label="Empresa atual"></select>
+          <span id="demo-badge" class="badge-demo" hidden>DEMONSTRAÇÃO</span>
+        </div>
+        <div class="topbar-right">
+          <button id="reset-btn" class="btn-ghost" type="button">Começar do zero</button>
+          <span class="live"><span class="live-dot"></span>IAs atendendo agora</span>
+        </div>
+      </header>
+      <section id="view"></section>
+    </main>
+    <nav id="bottomnav"></nav>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
