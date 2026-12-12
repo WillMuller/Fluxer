@@ -1,8 +1,9 @@
 // Fluxer — CRM de vendas com IA
 // API REST em Node.js + Express com painel web.
-// Funil visual, caixa de entrada unificada, agentes de IA treináveis por
-// produto, automações, conversão da IA, multi-empresa com permissões,
-// integrações e planos. Os dados ficam salvos em data.json, na mesma pasta.
+// Funil visual, caixa de entrada unificada, fila de follow-ups automáticos,
+// agentes de IA treináveis por produto, automações, conversão da IA,
+// multi-empresa com permissões, integrações e planos. Os dados ficam
+// salvos em data.json, na mesma pasta.
 
 const express = require('express');
 const crypto = require('crypto');
@@ -25,6 +26,12 @@ function loadData() {
     const base = emptyData();
     for (const key of Object.keys(base)) {
       if (data[key] === undefined) data[key] = base[key];
+    }
+    // Compatibilidade com data.json antigo (sem follow-ups).
+    data.next = { ...base.next, ...(data.next || {}) };
+    for (const company of data.companies) {
+      if (company.followUpEnabled === undefined) company.followUpEnabled = true;
+      if (!company.followUpHours) company.followUpHours = 4;
     }
     return data;
   } catch {
@@ -143,6 +150,122 @@ function aiReply(agent, product, text) {
   };
 }
 
+// ---------- Follow-up automático ----------
+// Conversa parada há X horas entra na fila, em dois casos:
+// - "aguardando-resposta": a última mensagem é do cliente (devemos resposta);
+// - "cliente-sumiu": a última é nossa e o cliente não respondeu à oferta.
+// A mensagem sugerida usa só os fatos cadastrados no produto, igual à IA.
+
+function followUpSettings(company) {
+  return {
+    enabled: !company || company.followUpEnabled !== false,
+    hours: Number((company && company.followUpHours) || 4),
+  };
+}
+
+function lastRealMessage(conversationId) {
+  return db.messages
+    .filter((m) => m.conversationId === conversationId && m.from !== 'sistema')
+    .slice(-1)[0] || null;
+}
+
+function suggestedFollowUp(conversation, contact, product, type) {
+  const first = String((contact && contact.name) || '').split(' ')[0] || 'tudo bem';
+  if (!product) {
+    return type === 'aguardando-resposta'
+      ? `Oi, ${first}! Desculpa a demora para responder. Me conta de novo o que você procura que eu te ajudo por aqui?`
+      : `Oi, ${first}! Passando para saber se ainda posso te ajudar com o que você procurava. Quer que eu te mostre as opções?`;
+  }
+  const preco = `R$ ${money(product.price)}`;
+  const parcelas = product.installments > 1
+    ? ` em até ${product.installments}x de R$ ${money(product.price / product.installments)} sem juros`
+    : '';
+  const cupom = product.coupon ? ` Com o cupom ${product.coupon} ainda sai mais barato.` : '';
+  const frete = product.freeShipping ? ' E o frete é grátis.' : '';
+
+  if (type === 'aguardando-resposta') {
+    return `Oi, ${first}! Desculpa a demora para responder. Sobre o ${product.name}: ele sai por ${preco}${parcelas}.${cupom}${frete} Quer que eu te mostre como ele funciona no seu caso?`;
+  }
+  if (conversation.phase === 'fechamento') {
+    return `Oi, ${first}! Passando para saber se você conseguiu finalizar o ${product.name}. Se quiser, eu gero o link de pagamento aqui mesmo: ${preco}${parcelas}.${cupom} Quer que eu reserve o seu?`;
+  }
+  if (conversation.phase === 'objecao') {
+    return `Oi, ${first}! Ficou alguma dúvida sobre o ${product.name}? Ele sai por ${preco}${parcelas}, com ${product.warrantyDays} dias de garantia: se não amar, devolvemos seu dinheiro.${cupom} Posso separar o seu?`;
+  }
+  if (conversation.phase === 'oferta') {
+    return `Oi, ${first}! Conseguiu pensar sobre o ${product.name}? Ele está por ${preco}${parcelas}.${frete}${cupom} Quer que eu reserve um para você?`;
+  }
+  return `Oi, ${first}! Ainda está procurando ${product.name}? Me conta o que você precisa que eu te mostro a melhor opção por aqui.`;
+}
+
+function followUpQueue(company, hoursOverride) {
+  const settings = followUpSettings(company);
+  const hours = Number(hoursOverride) > 0 ? Number(hoursOverride) : settings.hours;
+  const empty = {
+    settings: { ...settings, hours },
+    summary: { pending: 0, waitingReply: 0, goneQuiet: 0, valueAtRisk: 0 },
+    queue: [],
+  };
+  if (!company || (!settings.enabled && !(Number(hoursOverride) > 0))) return empty;
+
+  const now = Date.now();
+  const queue = [];
+  for (const conversation of db.conversations) {
+    if (conversation.companyId !== company.id || conversation.status === 'encerrada') continue;
+    if (conversation.followUpSnoozedUntil
+      && new Date(conversation.followUpSnoozedUntil).getTime() > now) continue;
+    const last = lastRealMessage(conversation.id);
+    if (!last) continue;
+    const waitingHours = (now - new Date(last.at).getTime()) / (60 * 60 * 1000);
+    if (waitingHours < hours) continue;
+
+    const contact = byId(db.contacts, conversation.contactId);
+    const agent = byId(db.agents, conversation.agentId);
+    const product = agent ? byId(db.products, agent.productId) : null;
+    const type = last.from === 'cliente' ? 'aguardando-resposta' : 'cliente-sumiu';
+    const openDeals = db.deals.filter((d) => {
+      const stage = byId(db.stages, d.stageId);
+      return d.companyId === company.id && d.contactId === conversation.contactId
+        && stage && stage.name !== 'Fechado';
+    });
+    queue.push({
+      conversationId: conversation.id,
+      contact: (contact && contact.name) || 'Contato',
+      phone: (contact && contact.phone) || '',
+      channel: conversation.channel,
+      status: conversation.status,
+      phase: conversation.phase,
+      score: conversation.score,
+      agent: (agent && agent.name) || '',
+      agentStatus: (agent && agent.status) || '',
+      product: (product && product.name) || '',
+      type,
+      waitingHours: +waitingHours.toFixed(1),
+      lastMessage: last.text,
+      lastFrom: last.from,
+      lastAt: last.at,
+      valueAtRisk: +openDeals.reduce((s, d) => s + d.value, 0).toFixed(2),
+      suggestedMessage: suggestedFollowUp(conversation, contact, product, type),
+    });
+  }
+  // Prioridade: quem espera resposta primeiro, depois maior score e espera.
+  queue.sort((a, b) => (
+    (a.type === b.type ? 0 : a.type === 'aguardando-resposta' ? -1 : 1)
+    || b.score - a.score
+    || b.waitingHours - a.waitingHours
+  ));
+  return {
+    settings: { ...settings, hours },
+    summary: {
+      pending: queue.length,
+      waitingReply: queue.filter((q) => q.type === 'aguardando-resposta').length,
+      goneQuiet: queue.filter((q) => q.type === 'cliente-sumiu').length,
+      valueAtRisk: +queue.reduce((s, q) => s + q.valueAtRisk, 0).toFixed(2),
+    },
+    queue,
+  };
+}
+
 // ---------- Empresas ----------
 
 app.get('/api/companies', (req, res) => res.json(db.companies));
@@ -153,6 +276,7 @@ app.post('/api/companies', (req, res) => {
   const company = {
     id: db.next.company++, name, niche: niche || '', demo: false,
     apiKey: 'fx_' + crypto.randomBytes(8).toString('hex'),
+    followUpEnabled: true, followUpHours: 4,
   };
   db.companies.push(company);
   ['Novo lead', 'Em conversa', 'Oferta enviada', 'Negociação', 'Fechado'].forEach((stageName, i) => {
@@ -189,6 +313,13 @@ app.get('/api/dashboard', requireModule('dashboard'), (req, res) => {
       text: `Lead quente esperando: ${(byId(db.contacts, c.contactId) || {}).name || 'contato'} (score ${c.score}) no ${c.channel}.`,
       conversationId: c.id,
     }));
+  const followUps = followUpQueue(company);
+  if (followUps.summary.pending > 0) {
+    alerts.unshift({
+      type: 'follow-up',
+      text: `${followUps.summary.pending} follow-up(s) pendente(s): ${followUps.summary.waitingReply} cliente(s) esperando resposta e ${followUps.summary.goneQuiet} que sumiram após a oferta (R$ ${money(followUps.summary.valueAtRisk)} em risco no funil).`,
+    });
+  }
   for (const agent of agents.filter((a) => a.status === 'pausado')) {
     const conv = agent.metrics.conversations
       ? ((agent.metrics.sales / agent.metrics.conversations) * 100).toFixed(1).replace('.', ',')
@@ -218,7 +349,11 @@ app.get('/api/dashboard', requireModule('dashboard'), (req, res) => {
       openPipeline: +openDeals.reduce((s, d) => s + d.value, 0).toFixed(2),
       openDeals: openDeals.length,
       avgTicket: sales ? +(revenue / sales).toFixed(2) : 0,
+      followUpsPending: followUps.summary.pending,
+      followUpsWaitingReply: followUps.summary.waitingReply,
+      followUpValueAtRisk: followUps.summary.valueAtRisk,
     },
+    followUps: followUps.summary,
     series: metrics.map((m) => ({ date: m.date, conversations: m.conversations, sales: m.sales })),
     alerts,
     ranking: agents
@@ -466,6 +601,85 @@ app.post('/api/conversations/:id/takeover', requireModule('inbox'), (req, res) =
   res.json(conversation);
 });
 
+// ---------- Fila de follow-ups ----------
+
+app.get('/api/followups', requireModule('followups'), (req, res) => {
+  const company = companyOf(req);
+  const result = followUpQueue(company, req.query.hours);
+  res.json({
+    ...result,
+    history: (db.followUps || [])
+      .filter((f) => !company || f.companyId === company.id)
+      .slice(-10)
+      .reverse(),
+  });
+});
+
+app.put('/api/followups/settings', requireModule('followups'), (req, res) => {
+  const company = companyOf(req);
+  if (!company) return res.status(404).json({ error: 'Empresa não encontrada.' });
+  const { enabled, hours } = req.body || {};
+  if (hours !== undefined && (Number(hours) < 1 || Number(hours) > 168)) {
+    return res.status(400).json({ error: 'O prazo do follow-up deve ser entre 1 e 168 horas.' });
+  }
+  if (enabled !== undefined) company.followUpEnabled = Boolean(enabled);
+  if (hours !== undefined) company.followUpHours = Number(hours);
+  save();
+  res.json(followUpSettings(company));
+});
+
+// Envia o follow-up (mensagem sugerida ou texto editado) e tira da fila.
+app.post('/api/followups/:id/send', requireModule('followups'), (req, res) => {
+  const conversation = scoped(req, db.conversations, req.params.id);
+  if (!conversation) return res.status(404).json({ error: 'Conversa não encontrada.' });
+  if (conversation.status === 'encerrada') {
+    return res.status(409).json({ error: 'Conversa encerrada não entra na fila de follow-ups.' });
+  }
+  const agent = byId(db.agents, conversation.agentId);
+  const sender = req.body?.from === 'humano' ? 'humano' : 'ia';
+  if (sender === 'ia' && agent && agent.status === 'pausado') {
+    return res.status(409).json({ error: `Agente ${agent.name} está pausado. Envie como humano ou reative no Estúdio de Agentes.` });
+  }
+  const contact = byId(db.contacts, conversation.contactId);
+  const product = agent ? byId(db.products, agent.productId) : null;
+  const last = lastRealMessage(conversation.id);
+  const type = last && last.from === 'cliente' ? 'aguardando-resposta' : 'cliente-sumiu';
+  const text = String(req.body?.text || '').trim()
+    || suggestedFollowUp(conversation, contact, product, type);
+  const message = {
+    id: db.next.message++, conversationId: conversation.id,
+    from: sender, text, at: new Date().toISOString(),
+  };
+  db.messages.push(message);
+  conversation.status = sender;
+  conversation.unread = 0;
+  conversation.updatedAt = message.at;
+  conversation.followUpSnoozedUntil = null;
+  if (!db.followUps) db.followUps = [];
+  if (!db.next.followUp) db.next.followUp = 1;
+  const log = {
+    id: db.next.followUp++, companyId: conversation.companyId,
+    conversationId: conversation.id, contact: (contact && contact.name) || 'Contato',
+    type, from: sender, text, sentAt: message.at,
+  };
+  db.followUps.push(log);
+  save();
+  res.status(201).json({ message, followUp: log });
+});
+
+// Adia o follow-up: a conversa sai da fila até o prazo escolhido.
+app.post('/api/followups/:id/snooze', requireModule('followups'), (req, res) => {
+  const conversation = scoped(req, db.conversations, req.params.id);
+  if (!conversation) return res.status(404).json({ error: 'Conversa não encontrada.' });
+  const hours = req.body?.hours === undefined ? 24 : Number(req.body.hours);
+  if (hours < 1 || hours > 720) {
+    return res.status(400).json({ error: 'O adiamento deve ser entre 1 e 720 horas.' });
+  }
+  conversation.followUpSnoozedUntil = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+  save();
+  res.json({ ok: true, conversationId: conversation.id, snoozedUntil: conversation.followUpSnoozedUntil });
+});
+
 // ---------- Funil de vendas ----------
 
 app.get('/api/stages', requireModule('funil'), (req, res) => {
@@ -670,7 +884,7 @@ const PLANS = [
   {
     id: 'profissional', name: 'Profissional', price: 349, highlight: true,
     for: 'Operações com vários produtos e IAs',
-    features: ['3 números de WhatsApp + Instagram', '10 agentes de IA', 'Estúdio de Agentes com teste A/B', 'Automações e copiloto', 'Painel de conversão da IA', 'Até 5.000 conversas/mês', '10 usuários'],
+    features: ['3 números de WhatsApp + Instagram', '10 agentes de IA', 'Estúdio de Agentes com teste A/B', 'Automações, follow-up automático e copiloto', 'Painel de conversão da IA', 'Até 5.000 conversas/mês', '10 usuários'],
   },
   {
     id: 'escala', name: 'Escala', price: 799,

@@ -6,13 +6,14 @@ A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA 
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-15%20passando-brightgreen?style=flat)
+![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
 
 ## O que tem
 
 - **Dashboard** — receita, conversas do dia, conversão da IA, leads quentes, gráfico conversas × vendas, alertas da operação e ranking de agentes.
 - **Funil de vendas visual** — kanban arrastável com etapas, score de intenção e selo de "funil vivo" nos negócios que a IA moveu conforme a conversa.
 - **Caixa de entrada unificada** — WhatsApp, Instagram e e-mail na mesma caixa, com transferência IA ↔ humano sem perder o histórico e a IA respondendo com os fatos do produto.
+- **Follow-up automático** — conversa parada há X horas (prazo configurável por empresa) entra numa fila priorizada: cliente esperando resposta primeiro, depois quem sumiu após a oferta, com score, tempo de espera, valor em risco no funil e mensagem de retorno já sugerida com os fatos do produto. Enviar (como IA ou humano) ou adiar por 24h em um clique, com histórico dos follow-ups enviados e alerta no dashboard.
 - **Estúdio de Agentes** — uma IA por produto, prompt estruturado em 8 partes (papel, objetivo, fatos, regras, fluxo, exemplos, formato e passagem para humano), histórico de versões para teste A/B e simulador de conversa para testar antes de publicar.
 - **Contatos e produtos** — leads com canal, tags e score; catálogo com preço, parcelamento, cupom, frete e garantia (os fatos que a IA pode afirmar).
 - **Automações** — regras gatilho → ação (lead quente sem resposta, pagamento aprovado, recuperar carrinho...), com ligar/desligar.
@@ -41,7 +42,7 @@ Para recriar os dados de demonstração:
 npm run seed
 ```
 
-Para rodar os testes automatizados (15 testes da API):
+Para rodar os testes automatizados (19 testes da API):
 
 ```bash
 npm test
@@ -49,7 +50,7 @@ npm test
 
 ## Arquitetura
 
-- **`server.js`** — API REST em Node.js + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
+- **`server.js`** — API REST em Node.js + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, follow-ups, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
 - **`seed.js`** — gera a demonstração fictícia e a estrutura vazia do banco.
 - **`public/`** — painel web em página única (HTML, CSS e JavaScript puro), tema vermelho e preto, responsivo: menu lateral no computador e navegação inferior no celular.
 - **`data.json`** — persistência em arquivo JSON, criada na primeira execução.

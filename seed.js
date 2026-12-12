@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const MODULES = [
-  'dashboard', 'funil', 'inbox', 'agentes', 'contatos', 'produtos',
+  'dashboard', 'funil', 'inbox', 'followups', 'agentes', 'contatos', 'produtos',
   'automacoes', 'conversao', 'empresas', 'integracoes', 'planos',
 ];
 
@@ -44,10 +44,11 @@ function buildDemoData() {
     d.setDate(d.getDate() - n);
     return d.toISOString();
   };
+  const hoursAgo = (n) => new Date(now.getTime() - n * 60 * 60 * 1000).toISOString();
 
   const companies = [
-    { id: 1, name: 'Bela Essência Cosméticos', niche: 'Beleza e cosméticos', demo: true, apiKey: 'fx_demo_bela_essencia_7f3a' },
-    { id: 2, name: 'Impulso Digital', niche: 'Infoprodutos', demo: true, apiKey: 'fx_demo_impulso_digital_9c1b' },
+    { id: 1, name: 'Bela Essência Cosméticos', niche: 'Beleza e cosméticos', demo: true, apiKey: 'fx_demo_bela_essencia_7f3a', followUpEnabled: true, followUpHours: 4 },
+    { id: 2, name: 'Impulso Digital', niche: 'Infoprodutos', demo: true, apiKey: 'fx_demo_impulso_digital_9c1b', followUpEnabled: true, followUpHours: 4 },
   ];
 
   const users = [
@@ -106,27 +107,32 @@ function buildDemoData() {
     { id: 7, companyId: 2, name: 'Aline Souza', phone: '+55 47 93377-8899', channel: 'instagram', tags: [], score: 57 },
   ];
 
+  // Horários pensados para a fila de follow-ups já nascer com casos reais:
+  // cliente esperando resposta (1 e 6), cliente que sumiu após a oferta
+  // (2, 4 e 7), conversa recente fora da fila (3) e encerrada fora (5).
   const conversations = [
-    { id: 1, companyId: 1, contactId: 1, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'objecao', score: 92, unread: 1, updatedAt: daysAgo(0) },
-    { id: 2, companyId: 1, contactId: 2, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'oferta', score: 90, unread: 1, updatedAt: daysAgo(0) },
-    { id: 3, companyId: 1, contactId: 3, agentId: 3, channel: 'instagram', status: 'humano', phase: 'necessidade', score: 64, unread: 0, updatedAt: daysAgo(0) },
-    { id: 4, companyId: 1, contactId: 4, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'fechamento', score: 78, unread: 0, updatedAt: daysAgo(1) },
-    { id: 5, companyId: 1, contactId: 5, agentId: 2, channel: 'email', status: 'encerrada', phase: 'abertura', score: 41, unread: 0, updatedAt: daysAgo(2) },
-    { id: 6, companyId: 2, contactId: 6, agentId: 4, channel: 'whatsapp', status: 'ia', phase: 'objecao', score: 88, unread: 1, updatedAt: daysAgo(0) },
-    { id: 7, companyId: 2, contactId: 7, agentId: 4, channel: 'instagram', status: 'ia', phase: 'necessidade', score: 57, unread: 0, updatedAt: daysAgo(1) },
+    { id: 1, companyId: 1, contactId: 1, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'objecao', score: 92, unread: 1, updatedAt: hoursAgo(6), followUpSnoozedUntil: null },
+    { id: 2, companyId: 1, contactId: 2, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'oferta', score: 90, unread: 0, updatedAt: hoursAgo(9), followUpSnoozedUntil: null },
+    { id: 3, companyId: 1, contactId: 3, agentId: 3, channel: 'instagram', status: 'humano', phase: 'necessidade', score: 64, unread: 0, updatedAt: hoursAgo(1), followUpSnoozedUntil: null },
+    { id: 4, companyId: 1, contactId: 4, agentId: 1, channel: 'whatsapp', status: 'ia', phase: 'fechamento', score: 78, unread: 0, updatedAt: hoursAgo(26), followUpSnoozedUntil: null },
+    { id: 5, companyId: 1, contactId: 5, agentId: 2, channel: 'email', status: 'encerrada', phase: 'abertura', score: 41, unread: 0, updatedAt: daysAgo(2), followUpSnoozedUntil: null },
+    { id: 6, companyId: 2, contactId: 6, agentId: 4, channel: 'whatsapp', status: 'ia', phase: 'objecao', score: 88, unread: 1, updatedAt: hoursAgo(5), followUpSnoozedUntil: null },
+    { id: 7, companyId: 2, contactId: 7, agentId: 4, channel: 'instagram', status: 'ia', phase: 'necessidade', score: 57, unread: 0, updatedAt: hoursAgo(30), followUpSnoozedUntil: null },
   ];
 
   const messages = [
-    { id: 1, conversationId: 1, from: 'cliente', text: 'Oi! Vi o kit cronograma no anúncio, meu cabelo tá muito ressecado depois da descoloração', at: daysAgo(0) },
-    { id: 2, conversationId: 1, from: 'ia', text: 'Oi, Mariana! Que bom te ver por aqui. Para cabelo descolorido e ressecado, o Kit Cronograma Capilar Completo é perfeito: hidratação, nutrição e reconstrução em 3 máscaras. Me conta: você usa chapinha ou secador com frequência?', at: daysAgo(0) },
-    { id: 3, conversationId: 1, from: 'cliente', text: 'Uso secador quase todo dia. E quanto custa?', at: daysAgo(0) },
-    { id: 4, conversationId: 2, from: 'cliente', text: 'O kit serve pra cabelo cacheado?', at: daysAgo(0) },
-    { id: 5, conversationId: 2, from: 'ia', text: 'Serve sim, Camila! O cronograma foi feito para todos os tipos de cabelo, inclusive cacheados. Quer que eu te mostre como montar a rotina da semana?', at: daysAgo(0) },
-    { id: 6, conversationId: 3, from: 'cliente', text: 'O óleo reparador pesa no cabelo fino?', at: daysAgo(0) },
-    { id: 7, conversationId: 3, from: 'humano', text: 'Oi, Vanessa! Sou o Rafael. Não pesa: são 2 gotinhas nas pontas e ele tem proteção térmica. Quer que eu monte um combo com a máscara?', at: daysAgo(0) },
-    { id: 8, conversationId: 4, from: 'cliente', text: 'Quero fechar o kit! Como pago?', at: daysAgo(1) },
-    { id: 9, conversationId: 4, from: 'ia', text: 'Que ótimo, Patrícia! O Kit Cronograma sai por R$ 149,90 em até 3x sem juros, com frete grátis e cupom BELA10. Me passa seu CEP que eu já gero o link de pagamento?', at: daysAgo(1) },
-    { id: 10, conversationId: 6, from: 'cliente', text: 'O curso tem certificado? Achei o preço meio alto', at: daysAgo(0) },
+    { id: 1, conversationId: 1, from: 'cliente', text: 'Oi! Vi o kit cronograma no anúncio, meu cabelo tá muito ressecado depois da descoloração', at: hoursAgo(8) },
+    { id: 2, conversationId: 1, from: 'ia', text: 'Oi, Mariana! Que bom te ver por aqui. Para cabelo descolorido e ressecado, o Kit Cronograma Capilar Completo é perfeito: hidratação, nutrição e reconstrução em 3 máscaras. Me conta: você usa chapinha ou secador com frequência?', at: hoursAgo(7) },
+    { id: 3, conversationId: 1, from: 'cliente', text: 'Uso secador quase todo dia. E quanto custa?', at: hoursAgo(6) },
+    { id: 4, conversationId: 2, from: 'cliente', text: 'O kit serve pra cabelo cacheado?', at: hoursAgo(10) },
+    { id: 5, conversationId: 2, from: 'ia', text: 'Serve sim, Camila! O cronograma foi feito para todos os tipos de cabelo, inclusive cacheados. Quer que eu te mostre como montar a rotina da semana?', at: hoursAgo(9) },
+    { id: 6, conversationId: 3, from: 'cliente', text: 'O óleo reparador pesa no cabelo fino?', at: hoursAgo(2) },
+    { id: 7, conversationId: 3, from: 'humano', text: 'Oi, Vanessa! Sou o Rafael. Não pesa: são 2 gotinhas nas pontas e ele tem proteção térmica. Quer que eu monte um combo com a máscara?', at: hoursAgo(1) },
+    { id: 8, conversationId: 4, from: 'cliente', text: 'Quero fechar o kit! Como pago?', at: hoursAgo(27) },
+    { id: 9, conversationId: 4, from: 'ia', text: 'Que ótimo, Patrícia! O Kit Cronograma sai por R$ 149,90 em até 3x sem juros, com frete grátis e cupom BELA10. Me passa seu CEP que eu já gero o link de pagamento?', at: hoursAgo(26) },
+    { id: 10, conversationId: 6, from: 'cliente', text: 'O curso tem certificado? Achei o preço meio alto', at: hoursAgo(5) },
+    { id: 11, conversationId: 7, from: 'cliente', text: 'Quero saber mais do curso de vendas no WhatsApp', at: hoursAgo(31) },
+    { id: 12, conversationId: 7, from: 'ia', text: 'Oi, Aline! O Curso Vendas no WhatsApp é uma formação completa, com certificado. Me conta: hoje você já vende pelo WhatsApp ou está começando?', at: hoursAgo(30) },
   ];
 
   const stages = [
@@ -158,6 +164,7 @@ function buildDemoData() {
     { id: 3, companyId: 1, name: 'Pagamento aprovado', trigger: 'Pix ou cartão aprovado', action: 'Mover negócio para Fechado e enviar confirmação', active: true },
     { id: 4, companyId: 1, name: 'Recuperar carrinho', trigger: 'Oferta enviada sem resposta há 24 horas', action: 'Enviar mensagem de retorno com cupom', active: false },
     { id: 5, companyId: 2, name: 'Matrícula confirmada', trigger: 'Pagamento aprovado', action: 'Enviar acesso do curso e mover para Fechado', active: true },
+    { id: 6, companyId: 1, name: 'Follow-up automático', trigger: 'Conversa parada há 4 horas', action: 'Entrar na fila de follow-ups com mensagem sugerida', active: true },
   ];
 
   const integrationTypes = [
@@ -194,10 +201,11 @@ function buildDemoData() {
 
   return {
     companies, users, products, agents, agentVersions, contacts, conversations,
-    messages, stages, deals, automations, integrations, dailyMetrics,
+    messages, stages, deals, automations, integrations, dailyMetrics, followUps: [],
     next: {
       company: 3, user: 6, product: 6, agent: 5, agentVersion: 5, contact: 8,
-      conversation: 8, message: 11, stage: 11, deal: 8, automation: 6, integration: integrationId,
+      conversation: 8, message: 13, stage: 11, deal: 8, automation: 7, integration: integrationId,
+      followUp: 1,
     },
   };
 }
@@ -206,10 +214,11 @@ function emptyData() {
   return {
     companies: [], users: [], products: [], agents: [], agentVersions: [],
     contacts: [], conversations: [], messages: [], stages: [], deals: [],
-    automations: [], integrations: [], dailyMetrics: [],
+    automations: [], integrations: [], dailyMetrics: [], followUps: [],
     next: {
       company: 1, user: 1, product: 1, agent: 1, agentVersion: 1, contact: 1,
       conversation: 1, message: 1, stage: 1, deal: 1, automation: 1, integration: 1,
+      followUp: 1,
     },
   };
 }

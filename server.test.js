@@ -201,6 +201,86 @@ test('integrações e chave de API pública', async () => {
   assert.notEqual(regenerated.data.apiKey, list.data.apiKey);
 });
 
+test('follow-ups: fila separa quem espera resposta de quem sumiu', async () => {
+  // Empresa 2: Diego espera resposta há 5h; Aline sumiu há 30h.
+  const { status, data } = await req('GET', '/api/followups?companyId=2');
+  assert.equal(status, 200);
+  assert.equal(data.settings.hours, 4);
+  assert.equal(data.summary.pending, 2);
+  assert.equal(data.summary.waitingReply, 1);
+  assert.equal(data.summary.goneQuiet, 1);
+  assert.equal(data.summary.valueAtRisk, 594);
+  // Quem espera resposta vem primeiro na fila.
+  assert.equal(data.queue[0].conversationId, 6);
+  assert.equal(data.queue[0].type, 'aguardando-resposta');
+  assert.match(data.queue[0].suggestedMessage, /Diego/);
+  assert.match(data.queue[0].suggestedMessage, /297,00/);
+  assert.equal(data.queue[1].conversationId, 7);
+  assert.equal(data.queue[1].type, 'cliente-sumiu');
+
+  // Empresa 1: conversa recente (3) e encerrada (5) ficam fora da fila.
+  const other = await req('GET', '/api/followups?companyId=1');
+  const ids = other.data.queue.map((q) => q.conversationId);
+  assert.ok(!ids.includes(3));
+  assert.ok(!ids.includes(5));
+
+  const dash = await req('GET', '/api/dashboard?companyId=2');
+  assert.equal(dash.data.kpis.followUpsPending, 2);
+  assert.ok(dash.data.alerts.some((a) => a.type === 'follow-up'));
+});
+
+test('follow-ups: regra de prazo e liga/desliga por empresa', async () => {
+  const longer = await req('PUT', '/api/followups/settings?companyId=2', { hours: 48 });
+  assert.equal(longer.status, 200);
+  assert.equal(longer.data.hours, 48);
+  const empty = await req('GET', '/api/followups?companyId=2');
+  assert.equal(empty.data.summary.pending, 0);
+
+  const invalid = await req('PUT', '/api/followups/settings?companyId=2', { hours: 0 });
+  assert.equal(invalid.status, 400);
+
+  await req('PUT', '/api/followups/settings?companyId=2', { hours: 4, enabled: false });
+  const off = await req('GET', '/api/followups?companyId=2');
+  assert.equal(off.data.summary.pending, 0);
+
+  await req('PUT', '/api/followups/settings?companyId=2', { enabled: true });
+  const back = await req('GET', '/api/followups?companyId=2');
+  assert.equal(back.data.summary.pending, 2);
+});
+
+test('follow-ups: enviar tira da fila e adiar esconde por 24h', async () => {
+  const sent = await req('POST', '/api/followups/7/send?companyId=2', {});
+  assert.equal(sent.status, 201);
+  assert.equal(sent.data.message.from, 'ia');
+  assert.match(sent.data.message.text, /Aline/);
+
+  const afterSend = await req('GET', '/api/followups?companyId=2');
+  assert.ok(!afterSend.data.queue.some((q) => q.conversationId === 7));
+  assert.equal(afterSend.data.history.length, 1);
+  assert.equal(afterSend.data.history[0].conversationId, 7);
+
+  const conv = await req('GET', '/api/conversations/7?companyId=2');
+  assert.equal(conv.data.messages[conv.data.messages.length - 1].from, 'ia');
+
+  const snoozed = await req('POST', '/api/followups/6/snooze?companyId=2', { hours: 24 });
+  assert.equal(snoozed.status, 200);
+  const afterSnooze = await req('GET', '/api/followups?companyId=2');
+  assert.equal(afterSnooze.data.summary.pending, 0);
+
+  const invalid = await req('POST', '/api/followups/6/snooze?companyId=2', { hours: 0 });
+  assert.equal(invalid.status, 400);
+});
+
+test('follow-ups: isolamento entre empresas e permissão da atendente', async () => {
+  // Conversa 6 é da empresa 2; pedindo como empresa 1, não existe.
+  const cross = await req('POST', '/api/followups/6/send?companyId=1', {});
+  assert.equal(cross.status, 404);
+
+  // Usuária 3 é atendente: follow-up é operação de venda, ela acessa.
+  const allowed = await req('GET', '/api/followups?companyId=1', null, { 'x-user-id': '3' });
+  assert.equal(allowed.status, 200);
+});
+
 test('começar do zero apaga a demonstração', async () => {
   const reset = await req('POST', '/api/reset', { demo: false });
   assert.equal(reset.status, 200);
