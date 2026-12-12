@@ -11,13 +11,14 @@ const state = { companyId: 1, companies: [], view: 'dashboard', conversationId: 
 
 const MENU = [
   ['dashboard', 'Dashboard'], ['funil', 'Funil de vendas'], ['inbox', 'Caixa de entrada'],
-  ['agentes', 'Estúdio de Agentes'], ['contatos', 'Contatos'], ['produtos', 'Produtos'],
+  ['followups', 'Follow-ups'], ['agentes', 'Estúdio de Agentes'],
+  ['contatos', 'Contatos'], ['produtos', 'Produtos'],
   ['automacoes', 'Automações'], ['conversao', 'Conversão da IA'],
   ['empresas', 'Empresas e equipe'], ['integracoes', 'Integrações'], ['planos', 'Planos e preços'],
 ];
 const BOTTOM = [
   ['dashboard', 'Início'], ['funil', 'Funil'], ['inbox', 'Caixa'],
-  ['agentes', 'Agentes'], ['mais', 'Mais'],
+  ['followups', 'Retornos'], ['mais', 'Mais'],
 ];
 
 async function api(method, route, body) {
@@ -112,9 +113,18 @@ async function viewDashboard() {
       </div>
       <div class="card"><h2>Precisa de você</h2><p class="sub">Alertas da operação</p>
         ${d.alerts.length ? d.alerts.map((a) => `<div class="alert">${esc(a.text)}<br>
-          <a href="#" data-goto="${a.conversationId ? 'inbox' : 'agentes'}">${a.conversationId ? 'Abrir conversa →' : 'Abrir estúdio →'}</a></div>`).join('')
+          <a href="#" data-goto="${a.type === 'follow-up' ? 'followups' : a.conversationId ? 'inbox' : 'agentes'}">${a.type === 'follow-up' ? 'Abrir fila de follow-ups →' : a.conversationId ? 'Abrir conversa →' : 'Abrir estúdio →'}</a></div>`).join('')
           : '<p class="sub">Nenhum alerta. A operação está redonda.</p>'}
       </div>
+    </div>
+    <div class="card followup-banner" style="margin-top:14px">
+      <div>
+        <h2>Follow-ups automáticos</h2>
+        <p class="sub" style="margin-bottom:0">${k.followUpsPending
+          ? `<strong style="color:var(--red-2)">${k.followUpsPending} conversa(s) parada(s)</strong> — ${k.followUpsWaitingReply} cliente(s) esperando resposta · ${brl(k.followUpValueAtRisk)} em risco no funil. Mensagem de retorno já sugerida para cada uma.`
+          : 'Nenhuma conversa parada além do prazo. A fila está limpa.'}</p>
+      </div>
+      <button class="btn" data-goto="followups">Abrir fila de follow-ups</button>
     </div>
     <div class="card" style="margin-top:14px"><h2>Ranking de agentes</h2>
       <p class="sub">Conversão e receita no histórico de cada IA de produto</p>
@@ -233,6 +243,111 @@ async function viewInbox() {
   return `<h1>Caixa de entrada</h1>
     <p class="sub">WhatsApp, Instagram e e-mail na mesma caixa, com transferência IA ↔ humano sem perder o histórico.</p>
     <div class="inbox"><div>${list}</div>${chatHtml}</div>`;
+}
+
+// ---------- Follow-ups automáticos ----------
+
+function waitingLabel(hours) {
+  if (hours < 24) return `há ${Math.max(1, Math.round(hours))}h`;
+  const days = hours / 24;
+  return `há ${days.toFixed(1).replace('.', ',')} dia${days >= 2 ? 's' : ''}`;
+}
+
+async function viewFollowups() {
+  const d = await api('GET', '/api/followups');
+  const s = d.summary;
+  setTimeout(() => {
+    $('#fu-save').onclick = async () => {
+      try {
+        await api('PUT', '/api/followups/settings', {
+          enabled: $('#fu-enabled').checked,
+          hours: Number($('#fu-hours').value),
+        });
+        render();
+      } catch (err) { alert(err.message); }
+    };
+    document.querySelectorAll('[data-fu-send]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.fuSend;
+        btn.disabled = true;
+        try {
+          await api('POST', `/api/followups/${id}/send`, {
+            text: $(`#fu-text-${id}`).value,
+            from: $(`#fu-from-${id}`).value,
+          });
+          render();
+        } catch (err) { alert(err.message); btn.disabled = false; }
+      };
+    });
+    document.querySelectorAll('[data-fu-snooze]').forEach((btn) => {
+      btn.onclick = async () => {
+        await api('POST', `/api/followups/${btn.dataset.fuSnooze}/snooze`, { hours: 24 });
+        render();
+      };
+    });
+    document.querySelectorAll('[data-fu-open]').forEach((btn) => {
+      btn.onclick = () => {
+        state.conversationId = Number(btn.dataset.fuOpen);
+        state.view = 'inbox';
+        render();
+      };
+    });
+  });
+
+  const queue = d.queue.map((q) => `
+    <div class="card followup-card">
+      <div class="followup-head">
+        <div>
+          <strong>${esc(q.contact)}</strong>
+          <span class="pill ${q.type === 'aguardando-resposta' ? 'red' : 'amber'}">
+            ${q.type === 'aguardando-resposta' ? 'ESPERANDO RESPOSTA' : 'CLIENTE SUMIU'}</span>
+          <span class="sub" style="display:block;margin:4px 0 0">
+            ${esc(q.channel)} · parada ${waitingLabel(q.waitingHours)} · score ${q.score} · fase ${esc(q.phase)}
+            ${q.agent ? ` · IA ${esc(q.agent)}${q.agentStatus === 'pausado' ? ' (pausada)' : ''}` : ''}
+            ${q.product ? ` · ${esc(q.product)}` : ''}
+            ${q.valueAtRisk ? ` · <strong style="color:var(--green)">${brl(q.valueAtRisk)} no funil</strong>` : ''}
+          </span>
+        </div>
+        <button class="btn-ghost" data-fu-open="${q.conversationId}">Abrir conversa</button>
+      </div>
+      <p class="sub" style="margin:10px 0 6px">Última mensagem (${q.lastFrom === 'cliente' ? 'cliente' : 'nossa'}): “${esc(q.lastMessage.slice(0, 140))}”</p>
+      <label>Mensagem de retorno sugerida — edite se quiser</label>
+      <textarea id="fu-text-${q.conversationId}" class="followup-text">${esc(q.suggestedMessage)}</textarea>
+      <div class="chat-actions">
+        <select id="fu-from-${q.conversationId}" aria-label="Enviar como">
+          <option value="ia" ${q.agentStatus === 'pausado' ? '' : 'selected'}>Enviar como IA</option>
+          <option value="humano" ${q.agentStatus === 'pausado' ? 'selected' : ''}>Enviar como humano</option>
+        </select>
+        <button class="btn" data-fu-send="${q.conversationId}">Enviar follow-up</button>
+        <button class="btn-ghost" data-fu-snooze="${q.conversationId}">Adiar 24h</button>
+      </div>
+    </div>`).join('');
+
+  return `<h1>Follow-ups automáticos</h1>
+    <p class="sub">Conversas paradas há ${d.settings.hours}h ou mais entram nesta fila: cliente esperando
+      resposta ou que sumiu depois da oferta. A mensagem sugerida usa só os fatos do produto — revise e envie em um clique.</p>
+    <div class="grid-kpis">
+      <div class="card kpi"><small>NA FILA AGORA</small><strong>${s.pending}</strong><span>conversas paradas</span></div>
+      <div class="card kpi"><small>ESPERANDO RESPOSTA</small><strong>${s.waitingReply}</strong><span>última mensagem do cliente</span></div>
+      <div class="card kpi"><small>CLIENTE SUMIU</small><strong>${s.goneQuiet}</strong><span>sem retorno após a oferta</span></div>
+      <div class="card kpi"><small>VALOR EM RISCO</small><strong>${brl(s.valueAtRisk)}</strong><span>negócios abertos dessas conversas</span></div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><h2>Regra do follow-up</h2>
+      <div class="form-grid">
+        <div class="field"><label><input type="checkbox" id="fu-enabled" ${d.settings.enabled ? 'checked' : ''}>
+          Follow-up automático ativado</label></div>
+        <div class="field"><label>Entrar na fila após (horas sem movimento)</label>
+          <input id="fu-hours" type="number" min="1" max="168" value="${d.settings.hours}"></div>
+      </div>
+      <div class="chat-actions"><button class="btn" id="fu-save">Salvar regra</button></div>
+      ${d.settings.enabled ? '' : '<p class="sub" style="margin-top:10px">A regra está desligada: nenhuma conversa entra na fila.</p>'}
+    </div>
+    ${queue || '<div class="card"><h2>Fila limpa</h2><p class="sub">Nenhuma conversa parada além do prazo. Quando um cliente ficar sem resposta ou sumir após a oferta, ele aparece aqui com a mensagem pronta.</p></div>'}
+    ${d.history && d.history.length ? `<div class="card" style="margin-top:14px"><h2>Follow-ups enviados</h2>
+      ${d.history.map((h) => `<div class="list-item"><div><strong>${esc(h.contact)}</strong>
+        <span>${h.type === 'aguardando-resposta' ? 'Resposta atrasada' : 'Recuperação'} · enviado como ${esc(h.from)} · ${esc(String(h.sentAt).slice(0, 16).replace('T', ' '))}</span>
+        <span>“${esc(h.text.slice(0, 120))}”</span></div></div>`).join('')}
+    </div>` : ''}`;
 }
 
 // ---------- Estúdio de Agentes ----------
@@ -587,7 +702,8 @@ function viewMais() {
 }
 
 const VIEWS = {
-  dashboard: viewDashboard, funil: viewFunil, inbox: viewInbox, agentes: viewAgentes,
+  dashboard: viewDashboard, funil: viewFunil, inbox: viewInbox, followups: viewFollowups,
+  agentes: viewAgentes,
   contatos: viewContatos, produtos: viewProdutos, automacoes: viewAutomacoes,
   conversao: viewConversao, empresas: viewEmpresas, integracoes: viewIntegracoes,
   planos: viewPlanos, mais: viewMais,

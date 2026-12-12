@@ -115,6 +115,22 @@ th { color: var(--muted); font-size: 12px; letter-spacing: .06em; }
 .pill.on { background: rgba(46, 229, 157, .15); color: var(--green); }
 .pill.off { background: rgba(255, 176, 32, .15); color: var(--amber); }
 .pill.red { background: rgba(232, 38, 45, .18); color: var(--red-2); }
+.pill.amber { background: rgba(255, 176, 32, .15); color: var(--amber); }
+
+/* ---------- Follow-ups ---------- */
+.followup-banner {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 14px; flex-wrap: wrap;
+  border-color: rgba(232, 38, 45, .55);
+  box-shadow: 0 12px 36px rgba(232, 38, 45, .18);
+}
+.followup-card { margin-bottom: 14px; }
+.followup-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 12px; flex-wrap: wrap;
+}
+.followup-head strong { font-size: 17px; margin-right: 8px; }
+.followup-text { width: 100%; min-height: 76px; line-height: 1.45; }
 
 /* ---------- Funil ---------- */
 .kanban { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 12px; }
