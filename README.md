@@ -10,6 +10,7 @@ A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA 
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat&logo=prisma&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
 
 ## O que tem
 
@@ -29,6 +30,8 @@ A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA 
 Com a demonstração gravada (`npm run seed` ou `FLUXER_SEED_DEMO=1`), o sistema abre com uma **operação fictícia** (duas empresas marcadas DEMONSTRAÇÃO: beleza e infoprodutos) para apresentar o CRM funcionando. O botão **"Começar do zero"** apaga a demonstração e cria a sua empresa.
 
 ## Como rodar
+
+> Não há demo pública no GitHub Pages: o Fluxer precisa do servidor e do banco rodando. O caminho mais curto para ver funcionando é o Docker abaixo, que já sobe com a demonstração fictícia.
 
 O jeito mais simples é com Docker (sobe o PostgreSQL e a API juntos, já com a demonstração):
 
@@ -61,6 +64,13 @@ Para rodar os testes automatizados (19 testes da API, em SQLite temporário, sem
 npm test
 ```
 
+## Roteiro rápido para conhecer
+
+1. Suba com `docker compose up --build` e abra http://localhost:3000 — a demonstração fictícia já vem gravada.
+2. No **Estúdio de Agentes**, abra um agente, veja o prompt em 8 partes e teste no simulador de conversa.
+3. Na **Caixa de entrada**, transfira uma conversa da IA para humano e de volta, sem perder o histórico.
+4. No **Painel de conversão**, veja em qual etapa as conversas param — é ali que o prompt é ajustado.
+
 ## Arquitetura
 
 - **`src/app.ts`** — API REST em TypeScript + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, follow-ups, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
@@ -74,7 +84,6 @@ npm test
 A resposta da IA nesta versão é gerada por **regras usando os fatos cadastrados no produto** (preço, parcelamento, cupom, frete, garantia) — o mesmo princípio do prompt bem feito: a IA só afirma o que está no cadastro. Em produção, esse ponto é onde entra a chamada ao modelo de IA, com o prompt treinado no Estúdio de Agentes.
 
 ## Limites honestos desta versão
-
 
 - As telas de **integrações são de configuração**: conectar de verdade no WhatsApp API oficial, Instagram e pagamentos exige as credenciais da empresa em cada serviço.
 - A **resposta da IA é uma simulação por regras**, não um modelo de linguagem — ela demonstra o fluxo (intenção, fase da conversa, score) sem custo de API.
