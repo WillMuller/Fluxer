@@ -1,0 +1,189 @@
+// Fluxer — banco de dados (PostgreSQL via Prisma)
+// A conexão vem da variável DATABASE_URL (veja .env.example).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Relações entre tabelas são ids simples (companyId, productId, agentId...),
+// sem chave estrangeira: apagar um produto não apaga o histórico de
+// conversas/negócios, e o isolamento multi-empresa é garantido na API.
+// Campos de objeto (prompt do agente, permissões, tags) ficam como texto
+// JSON para o mesmo schema rodar em PostgreSQL e no SQLite dos testes.
+
+model Company {
+  id              Int     @id @default(autoincrement())
+  name            String
+  niche           String  @default("")
+  demo            Boolean @default(false)
+  apiKey          String
+  followUpEnabled Boolean @default(true)
+  followUpHours   Int     @default(4)
+}
+
+model User {
+  id          Int    @id @default(autoincrement())
+  companyId   Int
+  name        String
+  email       String @default("")
+  role        String
+  permissions String // JSON: { modulo: boolean }
+
+  @@index([companyId])
+}
+
+model Product {
+  id           Int     @id @default(autoincrement())
+  companyId    Int
+  name         String
+  price        Float
+  installments Int     @default(1)
+  coupon       String  @default("")
+  freeShipping Boolean @default(false)
+  warrantyDays Int     @default(7)
+  description  String  @default("")
+
+  @@index([companyId])
+}
+
+model Agent {
+  id                   Int    @id @default(autoincrement())
+  companyId            Int
+  productId            Int
+  name                 String
+  status               String @default("ativo")
+  version              Int    @default(1)
+  prompt               String // JSON: prompt em 8 partes
+  metricsConversations Int    @default(0)
+  metricsSales         Int    @default(0)
+
+  @@index([companyId])
+}
+
+model AgentVersion {
+  id         Int      @id @default(autoincrement())
+  agentId    Int
+  version    Int
+  note       String   @default("")
+  conversion Float    @default(0)
+  createdAt  DateTime @default(now())
+  prompt     String // JSON: prompt em 8 partes
+
+  @@index([agentId])
+}
+
+model Contact {
+  id        Int    @id @default(autoincrement())
+  companyId Int
+  name      String
+  phone     String @default("")
+  channel   String @default("whatsapp")
+  tags      String @default("[]") // JSON: string[]
+  score     Int    @default(50)
+
+  @@index([companyId])
+}
+
+model Conversation {
+  id                    Int       @id @default(autoincrement())
+  companyId             Int
+  contactId             Int
+  agentId               Int
+  channel               String    @default("whatsapp")
+  status                String    @default("ia")
+  phase                 String    @default("abertura")
+  score                 Int       @default(50)
+  unread                Int       @default(0)
+  updatedAt             DateTime  @default(now())
+  followUpSnoozedUntil  DateTime?
+
+  @@index([companyId])
+}
+
+model Message {
+  id             Int      @id @default(autoincrement())
+  conversationId Int
+  from           String
+  text           String
+  at             DateTime @default(now())
+
+  @@index([conversationId])
+}
+
+model Stage {
+  id        Int    @id @default(autoincrement())
+  companyId Int
+  name      String
+  order     Int
+
+  @@index([companyId])
+}
+
+model Deal {
+  id        Int      @id @default(autoincrement())
+  companyId Int
+  contactId Int      @default(0)
+  productId Int      @default(0)
+  agentId   Int      @default(0)
+  stageId   Int      @default(0)
+  title     String
+  value     Float    @default(0)
+  score     Int      @default(50)
+  channel   String   @default("whatsapp")
+  owner     String   @default("ia")
+  movedByAi Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([companyId])
+}
+
+model Automation {
+  id        Int     @id @default(autoincrement())
+  companyId Int
+  name      String
+  trigger   String
+  action    String
+  active    Boolean @default(true)
+
+  @@index([companyId])
+}
+
+model Integration {
+  id        Int    @id @default(autoincrement())
+  companyId Int
+  type      String
+  name      String
+  status    String @default("desconectado")
+  config    String @default("")
+
+  @@index([companyId])
+}
+
+model DailyMetric {
+  id            Int    @id @default(autoincrement())
+  companyId     Int
+  date          String // AAAA-MM-DD
+  conversations Int    @default(0)
+  sales         Int    @default(0)
+  revenue       Float  @default(0)
+
+  @@index([companyId])
+}
+
+model FollowUp {
+  id             Int      @id @default(autoincrement())
+  companyId      Int
+  conversationId Int
+  contact        String
+  type           String
+  from           String
+  text           String
+  sentAt         DateTime @default(now())
+
+  @@index([companyId])
+}
