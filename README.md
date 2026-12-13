@@ -4,8 +4,11 @@ CRM profissional para empresas que vendem pelo **WhatsApp**, com o coração no 
 
 A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA vendedora no centro: cada produto tem seu agente, com prompt estruturado, versionamento, simulador de conversa e painel de conversão mostrando onde as conversas morrem.
 
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat&logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
 
 ## O que tem
@@ -23,26 +26,36 @@ A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA 
 - **Planos por nicho** — Essencial R$ 149, Profissional R$ 349 e Escala R$ 799/mês: preço por plano em real, sem cobrança por usuário em dólar.
 - **Relatórios** — exportação CSV de conversas, vendas e receita por dia.
 
-O sistema abre com uma **demonstração fictícia** (duas empresas: beleza e infoprodutos) para apresentar a operação funcionando. O botão **"Começar do zero"** apaga a demonstração e cria a sua empresa.
+Com a demonstração gravada (`npm run seed` ou `FLUXER_SEED_DEMO=1`), o sistema abre com uma **operação fictícia** (duas empresas marcadas DEMONSTRAÇÃO: beleza e infoprodutos) para apresentar o CRM funcionando. O botão **"Começar do zero"** apaga a demonstração e cria a sua empresa.
 
 ## Como rodar
 
-Requer Node.js 18 ou superior.
+O jeito mais simples é com Docker (sobe o PostgreSQL e a API juntos, já com a demonstração):
 
 ```bash
-npm install
-npm start
+docker compose up --build
 ```
 
 Abra http://localhost:3000 no navegador.
 
-Para recriar os dados de demonstração:
+Sem Docker, requer Node.js 18 ou superior e um PostgreSQL acessível:
 
 ```bash
-npm run seed
+cp .env.example .env   # ajuste a DATABASE_URL
+npm install
+npx prisma migrate deploy
+npm run seed           # opcional: grava a demonstração fictícia
+npm run build
+npm start
 ```
 
-Para rodar os testes automatizados (19 testes da API):
+Para desenvolvimento, com recarregamento automático:
+
+```bash
+npm run dev
+```
+
+Para rodar os testes automatizados (19 testes da API, em SQLite temporário, sem precisar de PostgreSQL):
 
 ```bash
 npm test
@@ -50,19 +63,21 @@ npm test
 
 ## Arquitetura
 
-- **`server.js`** — API REST em Node.js + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, follow-ups, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
-- **`seed.js`** — gera a demonstração fictícia e a estrutura vazia do banco.
+- **`src/app.ts`** — API REST em TypeScript + Express: empresas, dashboard, produtos, agentes (com versionamento de prompt), contatos, conversas, follow-ups, funil, automações, conversão, usuários/permissões, integrações, planos e relatórios.
+- **`src/ai.ts`** — resposta simulada da IA por regras + mensagem sugerida de follow-up, usando só os fatos cadastrados no produto.
+- **`src/seed-data.ts`** — gera a demonstração fictícia (beleza + infoprodutos).
+- **`src/db.ts`** — contrato tipado do banco; em produção quem cumpre é o PrismaClient do PostgreSQL, nos testes o cliente SQLite.
+- **`prisma/schema.prisma`** — modelos do PostgreSQL (empresas, usuários, produtos, agentes, versões, contatos, conversas, mensagens, etapas, negócios, automações, integrações, métricas diárias e follow-ups), com migration inicial em `prisma/migrations/`.
 - **`public/`** — painel web em página única (HTML, CSS e JavaScript puro), tema vermelho e preto, responsivo: menu lateral no computador e navegação inferior no celular.
-- **`data.json`** — persistência em arquivo JSON, criada na primeira execução.
-- **`server.test.js`** — testes com o test runner do próprio Node (`node:test`), subindo o servidor numa porta de teste com dados temporários.
+- **`test/server.test.ts`** — testes com o test runner do próprio Node (`node:test`), subindo a API numa porta livre com banco SQLite temporário.
 
 A resposta da IA nesta versão é gerada por **regras usando os fatos cadastrados no produto** (preço, parcelamento, cupom, frete, garantia) — o mesmo princípio do prompt bem feito: a IA só afirma o que está no cadastro. Em produção, esse ponto é onde entra a chamada ao modelo de IA, com o prompt treinado no Estúdio de Agentes.
 
 ## Limites honestos desta versão
 
+
 - As telas de **integrações são de configuração**: conectar de verdade no WhatsApp API oficial, Instagram e pagamentos exige as credenciais da empresa em cada serviço.
 - A **resposta da IA é uma simulação por regras**, não um modelo de linguagem — ela demonstra o fluxo (intenção, fase da conversa, score) sem custo de API.
-- A persistência em **arquivo JSON** é ideal para demonstração e operação pequena; em escala, o caminho é migrar para um banco de dados.
 - Autenticação de usuários é simplificada (papéis e permissões por módulo já funcionam na API; login com senha é o próximo passo).
 
 ---

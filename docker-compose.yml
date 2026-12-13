@@ -1,0 +1,32 @@
+# Fluxer + PostgreSQL para rodar local com um comando: docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fluxer
+      POSTGRES_PASSWORD: fluxer
+      POSTGRES_DB: fluxer
+    volumes:
+      - fluxer-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fluxer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://fluxer:fluxer@db:5432/fluxer
+      PORT: 3000
+      # Grava a demonstração fictícia na primeira subida (banco vazio).
+      # Remova para começar do zero, sem dados de exemplo.
+      FLUXER_SEED_DEMO: "1"
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  fluxer-db:

@@ -1,1 +1,44 @@
-{"author":"Willian Muller","dependencies":{"express":"^4.19.2"},"description":"Fluxer — CRM de vendas com IA para empresas que vendem pelo WhatsApp: funil visual, caixa de entrada unificada, agentes de IA treináveis por produto, automações e painel de conversão.","keywords":["node","express","api-rest","crm","whatsapp","ia","vendas","fluxer"],"license":"MIT","main":"server.js","name":"fluxer","scripts":{"dev":"node --watch server.js","seed":"node seed.js","start":"node server.js","test":"node --test server.test.js"},"version":"1.0.0"}
+{
+  "name": "fluxer",
+  "version": "2.0.0",
+  "description": "Fluxer — CRM de vendas com IA para empresas que vendem pelo WhatsApp: funil visual, caixa de entrada unificada, agentes de IA treináveis por produto, automações e painel de conversão. TypeScript, Express, Prisma e PostgreSQL.",
+  "main": "dist/server.js",
+  "author": "Willian Muller",
+  "license": "MIT",
+  "keywords": [
+    "node",
+    "typescript",
+    "express",
+    "prisma",
+    "postgresql",
+    "api-rest",
+    "crm",
+    "whatsapp",
+    "ia",
+    "vendas",
+    "fluxer"
+  ],
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "seed": "tsx prisma/seed.ts",
+    "pretest": "node scripts/prepare-test-db.js",
+    "test": "node --import tsx --test test/server.test.ts",
+    "postinstall": "prisma generate && prisma generate --schema prisma/schema.test.prisma"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "express": "^4.19.2",
+    "prisma": "^6.19.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
