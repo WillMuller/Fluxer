@@ -9,7 +9,7 @@ A maioria dos CRMs trata a IA como assistente do vendedor. O Fluxer coloca a IA 
 ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat&logo=prisma&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-19%20passando-brightgreen?style=flat)
+![Testes](https://img.shields.io/badge/testes-20%20passando-brightgreen?style=flat)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
 
 ## O que tem
@@ -58,7 +58,7 @@ Para desenvolvimento, com recarregamento automático:
 npm run dev
 ```
 
-Para rodar os testes automatizados (19 testes da API, em SQLite temporário, sem precisar de PostgreSQL):
+Para rodar os testes automatizados (20 testes da API, em SQLite temporário, sem precisar de PostgreSQL):
 
 ```bash
 npm test
