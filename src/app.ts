@@ -244,16 +244,19 @@ export function createApp(db: Db): express.Express {
     '/api/companies',
     h(async (req, res) => {
       const { name, niche } = (req.body || {}) as {
-        name?: string;
-        niche?: string;
+        name?: unknown;
+        niche?: unknown;
       };
-      if (!name) {
+      if (typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({ error: 'Informe o nome da empresa.' });
+      }
+      if (niche !== undefined && typeof niche !== 'string') {
+        return res.status(400).json({ error: 'O nicho precisa ser um texto.' });
       }
       const company = await db.company.create({
         data: {
-          name,
-          niche: niche || '',
+          name: name.trim(),
+          niche: (niche || '').trim(),
           demo: false,
           apiKey: 'fx_' + crypto.randomBytes(8).toString('hex'),
           followUpEnabled: true,
