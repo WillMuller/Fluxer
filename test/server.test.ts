@@ -305,3 +305,14 @@ test('começar do zero apaga a demonstração', async () => {
   const again = await req('GET', '/api/companies');
   assert.equal(again.data.length, 2);
 });
+
+test('empresa: rejeita nome vazio ou que não é texto', async () => {
+  const blank = await req('POST', '/api/companies', { name: '   ' });
+  assert.equal(blank.status, 400);
+
+  const notText = await req('POST', '/api/companies', { name: 123 });
+  assert.equal(notText.status, 400);
+
+  const badNiche = await req('POST', '/api/companies', { name: 'Loja Teste', niche: 42 });
+  assert.equal(badNiche.status, 400);
+});
